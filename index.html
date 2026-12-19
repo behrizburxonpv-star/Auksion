@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fayz Auksions</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Haqiqiy Email yuborish uchun EmailJS kutubxonasi -->
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #030712;
+            --card-bg: rgba(12, 22, 42, 0.72);
+            --neon-blue: #00d4ff;
+            --ice-blue: #7ce8ff;
+            --neon-glow: 0 0 22px rgba(0, 212, 255, 0.45);
+            --text-main: #ffffff;
+            --text-muted: #93a7c2;
+            --border-color: rgba(0, 212, 255, 0.28);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 50% 0%, rgba(0, 140, 255, 0.22) 0%, transparent 55%),
+                radial-gradient(circle at 10% 80%, rgba(0, 212, 255, 0.1) 0%, transparent 45%),
+                radial-gradient(circle at 90% 90%, rgba(0, 102, 255, 0.12) 0%, transparent 45%);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding-bottom: 90px;
+            overflow-x: hidden;
+        }
+
+        /* Qor yog'ish animatsiyasi uchun Canvas */
+        #snow-canvas {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .content-layer {
+            position: relative;
+            z-index: 2;
+        }
+
+        /* Brend nomi + Qorbobo shapkasi */
+        .brand-header {
+            text-align: center;
+            padding: 16px 0 6px;
+        }
+        .brand-title {
+            display: inline-block;
+            position: relative;
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: #fff;
+            text-shadow: 0 0 18px rgba(0, 212, 255, 0.75);
+        }
+        .santa-hat {
+            position: absolute;
+            top: -22px;
+            left: -18px;
+            font-size: 30px;
+            transform: rotate(-18deg);
+            filter: drop-shadow(0 0 8px rgba(255, 50, 80, 0.6));
+            pointer-events: none;
+        }
+
+        /* Umumiy input va tugmalar */
+        input, select {
+            width: 100%;
+            padding: 14px;
+            margin: 6px 0 12px;
+            border-radius: 14px;
+            border: 1px solid var(--border-color);
+            background: rgba(5, 11, 24, 0.88);
+            color: #fff;
+            font-size: 15px;
+            outline: none;
+            transition: 0.2s;
+        }
+        input:focus {
+            border-color: var(--neon-blue);
+            box-shadow: 0 0 14px rgba(0, 212, 255, 0.35);
+        }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border-radius: 14px;
+            border: none;
+            background: linear-gradient(135deg, #0066ff, #00d4ff);
+            color: #fff;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: var(--neon-glow);
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn-outline {
+            background: rgba(0, 212, 255, 0.08);
+            border: 1px solid var(--neon-blue);
+            color: var(--neon-blue);
+            box-shadow: none;
+        }
+        .btn-danger {
+            background: linear-gradient(135deg, #ff2a5f, #ff6b6b);
+            box-shadow: 0 0 15px rgba(255, 42, 95, 0.35);
+        }
+
+        /* Ro'yxatdan o'tish oynasi */
+        #auth-screen {
+            position: fixed;
+            inset: 0;
+            background: rgba(3, 7, 18, 0.96);
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 24px;
+        }
+        .auth-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 22px;
+            padding: 28px 20px;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 12px 45px rgba(0, 0, 0, 0.75);
+        }
+        .auth-card p {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 13px;
+            margin: 8px 0 20px;
+        }
+        #code-section {
+            display: none;
+            animation: fadeIn 0.25s ease;
+        }
+
+        /* Sahifalar */
+        .page { display: none; padding: 14px 16px; animation: fadeIn 0.2s ease; }
+        .page.active { display: block; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Ball paneli */
+        .score-header {
+            text-align: center;
+            margin: 6px 0 16px;
+        }
+        .score-label {
+            font-size: 12px;
+            color: var(--ice-blue);
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            opacity: 0.85;
+        }
+        .score-value {
+            font-size: 48px;
+            font-weight: 800;
+            color: #fff;
+            text-shadow: 0 0 26px rgba(0, 212, 255, 0.85);
+        }
+
+        /* Archa o'yinchog'i (Tapper) */
+        .tap-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 10px 0 24px;
+        }
+        .ornament-wrapper {
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.07s ease;
+        }
+        .ornament-wrapper:active {
+            transform: scale(0.91);
+        }
+        .ornament-ring {
+            width: 18px;
+            height: 18px;
+            border: 3px solid #d4eeff;
+            border-radius: 50%;
+            margin: 0 auto -8px;
+        }
+        .ornament-cap {
+            width: 40px;
+            height: 22px;
+            background: linear-gradient(90deg, #9db4cc, #ffffff, #7e95ad);
+            border-radius: 6px 6px 2px 2px;
+            margin: 0 auto -6px;
+            position: relative;
+            z-index: 2;
+            box-shadow: 0 0 12px rgba(0, 212, 255, 0.6);
+        }
+        .ornament-ball {
+            width: 190px;
+            height: 190px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 28%, #8cf0ff 0%, #0088ff 42%, #021230 92%);
+            box-shadow: 
+                0 0 50px rgba(0, 212, 255, 0.55),
+                inset -14px -14px 32px rgba(0, 0, 0, 0.72),
+                inset 12px 12px 26px rgba(255, 255, 255, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 76px;
+            border: 2px solid rgba(124, 232, 255, 0.65);
+            position: relative;
+        }
+        .ornament-ball::after {
+            content: '';
+            position: absolute;
+            top: 22px;
+            left: 38px;
+            width: 42px;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.48);
+            border-radius: 50%;
+            transform: rotate(-35deg);
+            filter: blur(2px);
+        }
+
+        /* Energiya chizig'i */
+        .limit-box {
+            width: 100%;
+            max-width: 320px;
+            margin-top: 20px;
+        }
+        .limit-info {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: var(--ice-blue);
+        }
+        .progress-bar {
+            width: 100%;
+            height: 10px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid rgba(0, 212, 255, 0.3);
+        }
+        .progress-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #0066ff, #00f0ff);
+            box-shadow: 0 0 12px #00d4ff;
+            transition: width 0.15s ease;
+        }
+
+        /* Uchuvchi +1 / +2 */
+        .floating-text {
+            position: fixed;
+            font-size: 26px;
+            font-weight: 800;
+            color: #fff;
+            text-shadow: 0 0 14px var(--neon-blue);
+            pointer-events: none;
+            animation: floatUp 0.7s ease-out forwards;
+            z-index: 999;
+        }
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-75px) scale(1.25); }
+        }
+
+        /* Kartalar */
+        .section-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin: 18px 0 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #fff;
+        }
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 18px;
+            padding: 15px;
+            margin-bottom: 14px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.35);
+        }
+        .empty-state {
+            text-align: center;
+            padding: 28px 16px;
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+
+        /* Auksion kartasi */
+        .auction-img {
+            width: 100%;
+            height: 160px;
+            object-fit: cover;
+            border-radius: 12px;
+            margin-bottom: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: #071022;
+        }
+        .auction-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .auction-title { font-size: 17px; font-weight: 700; }
+        .badge {
+            background: rgba(0, 212, 255, 0.15);
+            color: var(--ice-blue);
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 700;
+            border: 1px solid var(--border-color);
+        }
+        .leaderboard {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .leader-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            padding: 7px 10px;
+            border-radius: 10px;
+            margin-bottom: 5px;
+            background: rgba(255, 255, 255, 0.04);
+        }
+        .leader-row:first-child {
+            background: rgba(0, 212, 255, 0.16);
+            border: 1px solid rgba(0, 212, 255, 0.4);
+            font-weight: 700;
+        }
+
+        /* Vazifalar */
+        .task-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+        .task-info h4 { font-size: 15px; margin-bottom: 4px; }
+        .task-info span { font-size: 13px; color: var(--neon-blue); font-weight: 600; }
+        .task-btn {
+            width: auto;
+            padding: 10px 16px;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        /* Pastki Navigatsiya */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 72px;
+            background: rgba(4, 9, 20, 0.92);
+            backdrop-filter: blur(18px);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            z-index: 500;
+        }
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: var(--text-muted);
+            font-size: 11px;
+            font-weight: 600;
+            gap: 4px;
+            cursor: pointer;
+            transition: 0.2s;
+            padding: 6px 16px;
+        }
+        .nav-item .icon { font-size: 22px; }
+        .nav-item.active {
+            color: var(--neon-blue);
+            text-shadow: 0 0 12px rgba(0, 212, 255, 0.7);
+        }
+
+        /* Toast */
+        #toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 212, 255, 0.95);
+            color: #020813;
+            padding: 11px 20px;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 13px;
+            z-index: 2000;
+            display: none;
+            box-shadow: 0 0 22px rgba(0, 212, 255, 0.75);
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="snow-canvas"></canvas>
+    <div id="toast">Bildirishnoma</div>
+
+    <div class="content-layer">
+        <!-- 1. RO'YXATDAN O'TISH -->
+        <div id="auth-screen">
+            <div class="auth-card">
+                <div class="brand-header" style="padding-top:10px;">
+                    <div class="brand-title">
+                        <span class="santa-hat">🎅</span>Fayz Auksions
+                    </div>
+                </div>
+                <p>Ro‘yxatdan o‘tish uchun ma’lumotlarni kiriting</p>
+                
+                <div id="reg-inputs">
+                    <input type="text" id="reg-name" placeholder="👤 Ismingiz">
+                    <input type="tel" id="reg-phone" placeholder="📱 Telefon (+998...)">
+                    <input type="email" id="reg-email" placeholder="✉️ Email manzilingiz">
+                    <button class="btn" onclick="sendVerificationCode()">📩 Kod yuborish</button>
+                </div>
+
+                <div id="code-section">
+                    <p style="color:var(--ice-blue); margin-bottom:10px;">Emailingizga yuborilgan 4 xonali kodni kiriting:</p>
+                    <input type="number" id="reg-code-input" placeholder="🔑 4 xonali kod">
+                    <button class="btn" onclick="verifyAndRegister()">✅ Tasdiqlash</button>
+                    <button class="btn btn-outline" style="margin-top:10px;" onclick="backToReg()">⬅️ Orqaga</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- TEPA BREND NOMI -->
+        <div class="brand-header">
+            <div class="brand-title">
+                <span class="santa-hat">🎅</span>Fayz Auksions
+            </div>
+        </div>
+
+        <!-- 2. ASOSIY SAHIFA -->
+        <div id="page-home" class="page active">
+            <div class="score-header">
+                <div class="score-label">❄️ Sizning ballingiz</div>
+                <div class="score-value" id="balance-display">0</div>
+            </div>
+
+            <div class="tap-container">
+                <div class="ornament-wrapper" id="tap-target">
+                    <div class="ornament-ring"></div>
+                    <div class="ornament-cap"></div>
+                    <div class="ornament-ball">🎄</div>
+                </div>
+
+                <div class="limit-box">
+                    <div class="limit-info">
+                        <span>⚡️ Limit</span>
+                        <span id="limit-display">2000 / 2000</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="limit-bar"></div>
+                    </div>
+                    <div style="text-align:center; font-size:12px; color:var(--text-muted); margin-top:8px;">
+                        Har bosishda: <b style="color:var(--neon-blue);">+1 yoki +2 ball</b>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section-title">🔥 Faol Auksionlar</div>
+            <div id="auctions-list"></div>
+        </div>
+
+        <!-- 3. VAZIFALAR SAHIFASI -->
+        <div id="page-tasks" class="page">
+            <div class="section-title">🎯 Vazifalar</div>
+            <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">
+                Admin qo‘shgan vazifalarni bajaring va qo‘shimcha ball yig‘ing.
+            </p>
+            <div id="tasks-list"></div>
+        </div>
+
+        <!-- 4. KABINET SAHIFASI -->
+        <div id="page-profile" class="page">
+            <div class="section-title">👤 Kabinet</div>
+            <div class="card">
+                <p style="margin-bottom:8px;"><b>Ism:</b> <span id="prof-name">-</span></p>
+                <p style="margin-bottom:8px;"><b>Telefon:</b> <span id="prof-phone">-</span></p>
+                <p style="margin-bottom:8px;"><b>Email:</b> <span id="prof-email">-</span></p>
+                <p style="margin-bottom:0;"><b>Balans:</b> <span id="prof-balance" style="color:var(--neon-blue); font-weight:700;">0</span> ball</p>
+            </div>
+
+            <div class="section-title">🔐 Boshqaruv</div>
+            <button class="btn btn-outline" onclick="openAdminPanel()">⚙️ Admin Panel</button>
+            <button class="btn btn-danger" style="margin-top:12px;" onclick="resetAccount()">🚪 Akkauntdan chiqish</button>
+        </div>
+
+        <!-- 5. ADMIN PANEL -->
+        <div id="page-admin" class="page">
+            <div class="section-title">⚙️ Admin Panel</div>
+            
+            <div class="card">
+                <h3 style="margin-bottom:10px; color:var(--neon-blue);">🏆 Auksion yaratish</h3>
+                <input type="text" id="adm-auc-title" placeholder="Auksion nomi">
+                <input type="text" id="adm-auc-gift" placeholder="Sovg'a nomi">
+                <input type="url" id="adm-auc-img" placeholder="Sovg'a rasmi (URL)">
+                <input type="number" id="adm-auc-bid" placeholder="Boshlang'ich stavka">
+                <button class="btn" onclick="createAuction()">➕ Auksionni qo‘shish</button>
+            </div>
+
+            <div class="card">
+                <h3 style="margin-bottom:10px; color:var(--neon-blue);">📢 Vazifa qo‘shish</h3>
+                <input type="text" id="adm-task-title" placeholder="Vazifa nomi">
+                <select id="adm-task-type">
+                    <option value="✈️">Telegram</option>
+                    <option value="📸">Instagram</option>
+                    <option value="▶️">YouTube</option>
+                    <option value="🌐">Boshqa</option>
+                </select>
+                <input type="url" id="adm-task-link" placeholder="Havola (https://...)">
+                <input type="number" id="adm-task-reward" placeholder="Mukofot balli">
+                <button class="btn" onclick="createTask()">➕ Vazifani qo‘shish</button>
+            </div>
+
+            <button class="btn btn-outline" onclick="switchTab('profile')">⬅️ Kabinetga qaytish</button>
+        </div>
+    </div>
+
+    <!-- PASTKI NAVIGATSIYA -->
+    <div class="bottom-nav">
+        <div class="nav-item active" id="nav-home" onclick="switchTab('home')">
+            <span class="icon">🎄</span>
+            <span>Asosiy</span>
+        </div>
+        <div class="nav-item" id="nav-tasks" onclick="switchTab('tasks')">
+            <span class="icon">🎯</span>
+            <span>Vazifalar</span>
+        </div>
+        <div class="nav-item" id="nav-profile" onclick="switchTab('profile')">
+            <span class="icon">👤</span>
+            <span>Kabinet</span>
+        </div>
+    </div>
+
+    <script>
+        // Telegram WebApp
+        if (window.Telegram && window.Telegram.WebApp) {
+            Telegram.WebApp.ready();
+            Telegram.WebApp.expand();
+        }
+
+        // Haqiqiy Email yuborish uchun EmailJS sozlamalari (o'zingiznikini kiriting)
+        const EMAILJS_PUBLIC_KEY = ""; // masalan: "user_xxxxx"
+        const EMAILJS_SERVICE_ID = ""; // masalan: "service_xxxxx"
+        const EMAILJS_TEMPLATE_ID = ""; // masalan: "template_xxxxx"
+        if (EMAILJS_PUBLIC_KEY) emailjs.init(EMAILJS_PUBLIC_KEY);
+
+        const ADMIN_PIN = "7777";
+        const MAX_LIMIT = 2000;
+        let generatedCode = null;
+        let pendingUser = null;
+
+        // TOZA HOLAT: o'zimdan qo'shilgan soxta auksion, vazifa va reyting yo'q!
+        let state = JSON.parse(localStorage.getItem('fayz_auksions_v2')) || {
+            user: null,
+            balance: 0,
+            limit: MAX_LIMIT,
+            completedTasks: [],
+            auctions: [],
+            tasks: []
+        };
+
+        function saveState() {
+            localStorage.setItem('fayz_auksions_v2', JSON.stringify(state));
+        }
+
+        function showToast(msg, duration = 2600) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.style.display = 'block';
+            setTimeout(() => { toast.style.display = 'none'; }, duration);
+        }
+
+        // Qor yog'ish animatsiyasi
+        function startSnow() {
+            const canvas = document.getElementById('snow-canvas');
+            const ctx = canvas.getContext('2d');
+            let w = canvas.width = window.innerWidth;
+            let h = canvas.height = window.innerHeight;
+            window.addEventListener('resize', () => {
+                w = canvas.width = window.innerWidth;
+                h = canvas.height = window.innerHeight;
+            });
+
+            const flakes = Array.from({ length: 55 }, () => ({
+                x: Math.random() * w,
+                y: Math.random() * h,
+                r: Math.random() * 2.5 + 0.8,
+                s: Math.random() * 1.1 + 0.4,
+                d: Math.random() * 0.6 - 0.3
+            }));
+
+            function draw() {
+                ctx.clearRect(0, 0, w, h);
+                ctx.fillStyle = "rgba(220, 245, 255, 0.78)";
+                ctx.beginPath();
+                for (let f of flakes) {
+                    ctx.moveTo(f.x, f.y);
+                    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                    f.y += f.s;
+                    f.x += f.d;
+                    if (f.y > h) { f.y = -5; f.x = Math.random() * w; }
+                    if (f.x > w) f.x = 0;
+                    if (f.x < 0) f.x = w;
+                }
+                ctx.fill();
+                requestAnimationFrame(draw);
+            }
+            draw();
+        }
+
+        function init() {
+            startSnow();
+            if (state.user) {
+                document.getElementById('auth-screen').style.display = 'none';
+            }
+            updateUI();
+            renderAuctions();
+            renderTasks();
+
+            // Har 2 soniyada +2 energiya tiklanishi
+            setInterval(() => {
+                if (state.limit < MAX_LIMIT) {
+                    state.limit = Math.min(MAX_LIMIT, state.limit + 2);
+                    updateUI();
+                    saveState();
+                }
+            }, 2000);
+        }
+
+        // Emailga kod yuborish
+        function sendVerificationCode() {
+            const name = document.getElementById('reg-name').value.trim();
+            const phone = document.getElementById('reg-phone').value.trim();
+            const email = document.getElementById('reg-email').value.trim();
+
+            if (!name || !phone || !email || !email.includes('@')) {
+                showToast("Ma’lumotlarni to‘g‘ri kiriting! ❌");
+                return;
+            }
+
+            generatedCode = Math.floor(1000 + Math.random() * 9000).toString();
+            pendingUser = { name, phone, email };
+
+            if (EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID) {
+                emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+                    to_email: email,
+                    to_name: name,
+                    code: generatedCode
+                }).then(() => {
+                    showToast("Kod emailingizga yuborildi! 📩");
+                }).catch(() => {
+                    showToast(`Sinov kodi: ${generatedCode}`, 4500);
+                });
+            } else {
+                // EmailJS kaliti kiritilmagan bo'lsa, test kodi ekranda chiqadi
+                showToast(`Tasdiqlash kodi: ${generatedCode}`, 5000);
+            }
+
+            document.getElementById('reg-inputs').style.display = 'none';
+            document.getElementById('code-section').style.display = 'block';
+        }
+
+        function backToReg() {
+            document.getElementById('code-section').style.display = 'none';
+            document.getElementById('reg-inputs').style.display = 'block';
+        }
+
+        function verifyAndRegister() {
+            const entered = document.getElementById('reg-code-input').value.trim();
+            if (entered !== generatedCode) {
+                showToast("Kod noto‘g‘ri! Qayta urinib ko‘ring ❌");
+                return;
+            }
+
+            state.user = pendingUser;
+            saveState();
+            document.getElementById('auth-screen').style.display = 'none';
+            updateUI();
+            showToast("Xush kelibsiz, " + state.user.name + "! 🎉");
+        }
+
+        function updateUI() {
+            document.getElementById('balance-display').innerText = state.balance.toLocaleString();
+            document.getElementById('limit-display').innerText = `${state.limit} / ${MAX_LIMIT}`;
+            document.getElementById('limit-bar').style.width = `${(state.limit / MAX_LIMIT) * 100}%`;
+
+            if (state.user) {
+                document.getElementById('prof-name').innerText = state.user.name;
+                document.getElementById('prof-phone').innerText = state.user.phone;
+                document.getElementById('prof-email').innerText = state.user.email;
+                document.getElementById('prof-balance').innerText = state.balance.toLocaleString();
+            }
+        }
+
+        // Har bosishda +1 yoki +2 ball
+        const tapTarget = document.getElementById('tap-target');
+        tapTarget.addEventListener('pointerdown', (e) => {
+            const reward = Math.random() < 0.5 ? 1 : 2;
+            if (state.limit < reward) {
+                showToast("Limit tugadi! Biroz kuting ⚡️");
+                return;
+            }
+
+            state.balance += reward;
+            state.limit -= reward;
+            updateUI();
+            saveState();
+
+            if (navigator.vibrate) navigator.vibrate(12);
+
+            const floater = document.createElement('div');
+            floater.className = 'floating-text';
+            floater.innerText = `+${reward}`;
+            floater.style.left = `${e.clientX - 14}px`;
+            floater.style.top = `${e.clientY - 28}px`;
+            document.body.appendChild(floater);
+            setTimeout(() => floater.remove(), 700);
+        });
+
+        // Auksionlar
+        function renderAuctions() {
+            const container = document.getElementById('auctions-list');
+            container.innerHTML = '';
+
+            if (state.auctions.length === 0) {
+                container.innerHTML = `<div class="card empty-state">❄️ Hozircha faol auksionlar yo‘q.<br>Admin qo‘shganda shu yerda chiqadi.</div>`;
+                return;
+            }
+
+            state.auctions.forEach(auc => {
+                const sortedBids = [...auc.bids].sort((a, b) => b.amount - a.amount);
+                const topBid = sortedBids.length > 0 ? sortedBids[0].amount : auc.startBid;
+
+                let leadersHTML = sortedBids.slice(0, 5).map((b, i) => `
+                    <div class="leader-row">
+                        <span><b>${i + 1}.</b> ${b.name}</span>
+                        <span style="color:var(--neon-blue);">${b.amount} ball</span>
+                    </div>
+                `).join('');
+
+                if (!leadersHTML) {
+                    leadersHTML = `<div style="font-size:12px; color:var(--text-muted);">Hali stavka yo‘q. Birinchi bo‘ling!</div>`;
+                }
+
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.innerHTML = `
+                    ${auc.img ? `<img src="${auc.img}" class="auction-img" alt="Sovg'a">` : ''}
+                    <div class="auction-header">
+                        <div class="auction-title">${auc.title}</div>
+                        <span class="badge">🎁 ${auc.gift}</span>
+                    </div>
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;">
+                        Joriy stavka: <b style="color:#fff;">${topBid} ball</b>
+                    </p>
+                    <div style="display:flex; gap:8px;">
+                        <input type="number" id="bid-input-${auc.id}" placeholder="Min: ${topBid + 1}" style="margin:0;">
+                        <button class="btn" style="width:auto; white-space:nowrap; padding:0 18px;" onclick="placeBid(${auc.id}, ${topBid})">Stavka</button>
+                    </div>
+                    <div class="leaderboard">
+                        <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">🏆 Reyting</div>
+                        ${leadersHTML}
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function placeBid(aucId, currentTop) {
+            const input = document.getElementById(`bid-input-${aucId}`);
+            const amount = parseInt(input.value);
+
+            if (isNaN(amount) || amount <= currentTop) {
+                showToast(`Stavka ${currentTop} dan katta bo‘lishi kerak!`);
+                return;
+            }
+            if (amount > state.balance) {
+                showToast("Balansda yetarli ball yo‘q!");
+                return;
+            }
+
+            state.balance -= amount;
+            const auc = state.auctions.find(a => a.id === aucId);
+            if (auc) {
+                auc.bids.push({ name: state.user.name, amount });
+            }
+
+            saveState();
+            updateUI();
+            renderAuctions();
+            showToast("Stavka qabul qilindi! 🔥");
+        }
+
+        // Vazifalar
+        function renderTasks() {
+            const container = document.getElementById('tasks-list');
+            container.innerHTML = '';
+
+            if (state.tasks.length === 0) {
+                container.innerHTML = `<div class="card empty-state">📋 Hozircha vazifalar yo‘q.<br>Admin qo‘shganda shu yerda chiqadi.</div>`;
+                return;
+            }
+
+            state.tasks.forEach(task => {
+                const isDone = state.completedTasks.includes(task.id);
+                const card = document.createElement('div');
+                card.className = 'card task-item';
+                card.innerHTML = `
+                    <div class="task-info">
+                        <h4>${task.icon} ${task.title}</h4>
+                        <span>+${task.reward} ball</span>
+                    </div>
+                    <button class="btn task-btn ${isDone ? 'btn-outline' : ''}" 
+                        onclick="doTask(${task.id}, '${task.link}', ${task.reward})" 
+                        ${isDone ? 'disabled' : ''}>
+                        ${isDone ? '✅ Bajarildi' : 'Bajarish'}
+                    </button>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function doTask(id, link, reward) {
+            if (state.completedTasks.includes(id)) return;
+            window.open(link, '_blank');
+            state.completedTasks.push(id);
+            state.balance += reward;
+            saveState();
+            updateUI();
+            renderTasks();
+            showToast(`+${reward} ball qo‘shildi! 🎉`);
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById(`page-${tab}`).classList.add('active');
+            const navEl = document.getElementById(`nav-${tab}`);
+            if (navEl) navEl.classList.add('active');
+        }
+
+        function openAdminPanel() {
+            const pin = prompt("Admin paroli (7777):");
+            if (pin === ADMIN_PIN) switchTab('admin');
+            else if (pin !== null) showToast("Parol noto‘g‘ri! ❌");
+        }
+
+        function createAuction() {
+            const title = document.getElementById('adm-auc-title').value.trim();
+            const gift = document.getElementById('adm-auc-gift').value.trim();
+            const img = document.getElementById('adm-auc-img').value.trim();
+            const bid = parseInt(document.getElementById('adm-auc-bid').value) || 100;
+
+            if (!title || !gift) {
+                showToast("Nomi va sovg‘ani kiriting!");
+                return;
+            }
+
+            state.auctions.unshift({ id: Date.now(), title, gift, img, startBid: bid, bids: [] });
+            saveState();
+            renderAuctions();
+            showToast("Auksion yaratildi! 🏆");
+            document.getElementById('adm-auc-title').value = '';
+            document.getElementById('adm-auc-gift').value = '';
+            document.getElementById('adm-auc-img').value = '';
+            document.getElementById('adm-auc-bid').value = '';
+        }
+
+        function createTask() {
+            const title = document.getElementById('adm-task-title').value.trim();
+            const icon = document.getElementById('adm-task-type').value;
+            const link = document.getElementById('adm-task-link').value.trim();
+            const reward = parseInt(document.getElementById('adm-task-reward').value) || 10;
+
+            if (!title || !link) {
+                showToast("Vazifa nomi va havolasini kiriting!");
+                return;
+            }
+
+            state.tasks.push({ id: Date.now(), icon, title, link, reward });
+            saveState();
+            renderTasks();
+            showToast("Vazifa qo‘shildi! 📢");
+            document.getElementById('adm-task-title').value = '';
+            document.getElementById('adm-task-link').value = '';
+            document.getElementById('adm-task-reward').value = '';
+        }
+
+        function resetAccount() {
+            if (confirm("Akkauntdan chiqmoqchimisiz?")) {
+                localStorage.removeItem('fayz_auksions_v2');
+                location.reload();
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
